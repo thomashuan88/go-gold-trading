@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ .Title }}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="page">
+  <header class="topbar">
+    <div class="brand">
+      <h1>{{ .Title }}</h1>
+      <p>依 skills-v2.md 規則產生的每日黃金市場分析</p>
+    </div>
+    <div class="topbar-meta">
+      <span>產生時間：{{ .GeneratedAt }}（Asia/Kuala_Lumpur）</span>
+      <a class="btn" href="/">重新整理</a>
+    </div>
+  </header>
+
+  {{ if .NoData }}
+  <section class="card empty-state">
+    <h2>尚未有分析資料</h2>
+    <p>請確認每日收集作業已成功執行，並且資料庫 <code>gold_trading</code> 中已有 <code>daily_analysis</code> 資料。</p>
+  </section>
+  {{ else }}
+  {{ with .Latest }}
+  <section class="hero card">
+    <div class="hero-main">
+      <div class="eyebrow">最新分析 · {{ .Date }}</div>
+      <div class="hero-badges">
+        <span class="badge {{ .RegimeClass }}" title="{{ .RegimeCode }}">{{ .RegimeLabel }}</span>
+        <span class="badge {{ .ActionClass }}" title="{{ .ActionCode }}">{{ .ActionLabel }}</span>
+        <span class="badge {{ .DataStatusClass }}">{{ .DataStatusLabel }}</span>
+      </div>
+    </div>
+    <div class="hero-side">
+      <span class="eyebrow">圖表期間</span>
+      <nav class="range-nav">
+        {{ range $.DayOptions }}
+        <a href="/?days={{ .Days }}" class="{{ if .Active }}active{{ end }}">{{ .Label }}</a>
+        {{ end }}
+      </nav>
+    </div>
+  </section>
+  {{ end }}
+
+  <section class="kpi-grid">
+    {{ range .Latest.Cards }}
+    <article class="card kpi">
+      <div class="kpi-label">{{ .Label }}</div>
+      <div class="kpi-value">{{ .Value }}</div>
+      <div class="kpi-sub">{{ .Sub }}</div>
+    </article>
+    {{ end }}
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <h2>市場走勢</h2>
+      <p>近 {{ .Days }} 天；圖表資料來自 daily_analysis 的 metrics。</p>
+    </div>
+    <div class="charts-grid">
+      {{ range .Charts }}
+      <article class="card chart-card">
+        <div class="card-head">
+          <div>
+            <h2>{{ .Title }}</h2>
+            <p class="hint">{{ .YLabel }}</p>
+          </div>
+        </div>
+        <div class="chart-body">{{ .SVG }}</div>
+      </article>
+      {{ end }}
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <h2>策略狀態</h2>
+      <p>策略一、策略二、策略三的 v2 條件與目前狀態。</p>
+    </div>
+    <div class="strategy-grid">
+      {{ range .Strategies }}
+      <article class="card strategy-card">
+        <div class="strategy-top">
+          <div>
+            <div class="eyebrow">{{ .Code }}</div>
+            <h3>{{ .Name }}</h3>
+          </div>
+          <span class="badge {{ .StatusClass }}" title="{{ .StatusCode }}">{{ .StatusLabel }}</span>
+        </div>
+        <p class="strategy-summary">{{ .Summary }}</p>
+        <div class="condition-grid">
+          {{ range .Conditions }}
+          <span class="condition {{ if .On }}on{{ else }}off{{ end }}">{{ if .On }}✓{{ else }}✗{{ end }} {{ .Label }}</span>
+          {{ end }}
+        </div>
+        {{ if .Note }}<p class="note">{{ .Note }}</p>{{ end }}
+      </article>
+      {{ end }}
+    </div>
+  </section>
+
+  <div class="two-col">
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>目前啟用訊號</h2>
+          <p class="hint">最新分析中啟用的 v2 訊號</p>
+        </div>
+      </div>
+      {{ if .ActiveFlags }}
+      <div class="flag-list">
+        {{ range .ActiveFlags }}
+        <span class="flag on" title="{{ .Code }}">{{ .Label }}</span>
+        {{ end }}
+      </div>
+      {{ else }}
+      <p class="muted">目前沒有啟用訊號。</p>
+      {{ end }}
+
+      <div class="subhead">
+        <h3>否決條件</h3>
+        <span class="hint">會影響新倉或要求減碼</span>
+      </div>
+      {{ if .Vetoes }}
+      <div class="flag-list">
+        {{ range .Vetoes }}
+        <span class="flag veto" title="{{ .Code }}">{{ .Label }}</span>
+        {{ end }}
+      </div>
+      {{ else }}
+      <p class="muted">無否決條件。</p>
+      {{ end }}
+
+      <details>
+        <summary>顯示全部旗標</summary>
+        <div class="flag-grid">
+          {{ range .AllFlags }}
+          <span class="flag {{ if .On }}on{{ else }}off{{ end }}" title="{{ .Code }}">{{ .Label }}</span>
+          {{ end }}
+        </div>
+      </details>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>交易計畫</h2>
+          <p class="hint">僅在出現做多訊號時產生</p>
+        </div>
+      </div>
+      {{ if .Plan }}
+      <div class="plan-list">
+        {{ range .Plan.Items }}
+        <div class="plan-row">
+          <span class="plan-label">{{ .Label }}</span>
+          <span class="plan-value">{{ .Value }}</span>
+        </div>
+        {{ end }}
+      </div>
+      {{ if .Plan.Note }}<p class="note">{{ .Plan.Note }}</p>{{ end }}
+      {{ else }}
+      <p class="muted">目前沒有新的進場計畫。</p>
+      {{ end }}
+    </section>
+  </div>
+
+  <section class="card table-card">
+    <div class="card-head">
+      <div>
+        <h2>最近分析</h2>
+        <p class="hint">最近 20 個交易日</p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>日期</th>
+            <th>主要狀態</th>
+            <th>動作</th>
+            <th>S1 分數</th>
+            <th>策略二分支</th>
+            <th>策略三階段</th>
+            <th class="num">黃金</th>
+            <th class="num">RSI</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{ range .Rows }}
+          <tr>
+            <td class="table-date">{{ .Date }}</td>
+            <td><span class="badge {{ .RegimeClass }}">{{ .RegimeLabel }}</span></td>
+            <td><span class="badge {{ .ActionClass }}">{{ .ActionLabel }}</span></td>
+            <td class="num">{{ .S1Text }}</td>
+            <td>{{ .S2Branch }}</td>
+            <td>{{ .S3Phase }}</td>
+            <td class="num">{{ .Gold }}</td>
+            <td class="num">{{ .RSI }}</td>
+          </tr>
+          {{ end }}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {{ end }}
+
+  <footer class="footer">
+    {{ if .Stats }}
+    <div class="stats-grid">
+      <div class="stat"><span class="stat-label">原始資料點</span><strong class="stat-value">{{ .Stats.Points }}</strong></div>
+      <div class="stat"><span class="stat-label">分析筆數</span><strong class="stat-value">{{ .Stats.Analyses }}</strong></div>
+      <div class="stat"><span class="stat-label">序列數</span><strong class="stat-value">{{ .Stats.Series }}</strong></div>
+      <div class="stat"><span class="stat-label">最新市場日</span><strong class="stat-value">{{ .Stats.LatestMarketDate }}</strong></div>
+      <div class="stat"><span class="stat-label">最新分析日</span><strong class="stat-value">{{ .Stats.LatestAnalysisDate }}</strong></div>
+      <div class="stat"><span class="stat-label">資料庫最後寫入</span><strong class="stat-value">{{ .Stats.LastIngest }}</strong></div>
+    </div>
+    {{ end }}
+    <p class="footer-note">資料來自 PostgreSQL 資料庫 <code>gold_trading</code>；每個交易日的分析由排程自動更新。本頁僅供研究，不構成投資建議。</p>
+  </footer>
+</div>
+</body>
+</html>

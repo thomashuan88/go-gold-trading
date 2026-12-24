@@ -21,9 +21,8 @@ func New(st *store.Store, log *slog.Logger) *Collector {
 	return &Collector{store: st, log: log}
 }
 
-// Run fetches all market series, persists them, rebuilds the derived daily
-// analysis and records the job outcome in job_runs. It is safe to re-run
-// because every write is an upsert.
+// Run fetches all v2 series, persists raw points, rebuilds every daily v2
+// analysis and records the job outcome. All writes are upserts.
 func (c *Collector) Run(ctx context.Context) error {
 	runID, err := c.store.StartRun(ctx)
 	if err != nil {
@@ -46,34 +45,39 @@ func (c *Collector) Run(ctx context.Context) error {
 	}
 	defer finalize()
 
-	results, fetchErr := provider.FetchAll(ctx, c.log)
+	results, fetchErrs := provider.FetchAll(ctx, c.log)
+	fetchErr := provider.JoinFetchErrors(fetchErrs)
 
 	totalPoints := 0
-	var writeErr error
+	var writeErrs []error
 	for _, res := range results {
 		n, err := c.store.UpsertSeries(ctx, res)
 		if err != nil {
-			writeErr = errors.Join(writeErr, err)
+			writeErrs = append(writeErrs, err)
 			continue
 		}
 		totalPoints += n
 	}
 	run.SeriesPoints = totalPoints
-
-	if fetchErr != nil || writeErr != nil {
-		err := errors.Join(fetchErr, writeErr)
-		run.Message = fmt.Sprintf("fetch/write failed; stored %d points from %d/%d series: %v", totalPoints, len(results), len(provider.SeriesSpecs()), err)
-		return err
+	if len(writeErrs) > 0 {
+		run.Message = fmt.Sprintf("series write errors: %v", errors.Join(writeErrs...))
+		return errors.Join(writeErrs...)
 	}
 
-	series, err := c.store.LoadSeries(ctx, time.Now().UTC().AddDate(-3, 0, -30))
+	since := time.Now().UTC().AddDate(-8, 0, 0)
+	series, err := c.store.LoadSeries(ctx, since)
 	if err != nil {
 		run.Message = err.Error()
 		return err
 	}
-	analyses, err := analyze.Build(series)
+	manual, err := c.store.LoadManualFlags(ctx, since)
 	if err != nil {
 		run.Message = err.Error()
+		return err
+	}
+	analyses, err := analyze.Build(series, manual)
+	if err != nil {
+		run.Message = fmt.Sprintf("v2 analysis failed: %v (fetch warnings: %v)", err, fetchErr)
 		return err
 	}
 	n, err := c.store.UpsertAnalyses(ctx, analyses)
@@ -82,20 +86,27 @@ func (c *Collector) Run(ctx context.Context) error {
 		return err
 	}
 
-	latest := analyses[len(analyses)-1].AnalysisDate
-	run.Status = "success"
+	latest := analyses[len(analyses)-1]
 	run.AnalysisRows = n
-	run.LatestAnalysisDate = &latest
-	run.Message = fmt.Sprintf("stored %d points from %d series and %d analysis rows; latest analysis date %s",
-		totalPoints, len(results), n, latest.Format("2006-01-02"))
+	run.LatestAnalysisDate = &latest.AnalysisDate
+	run.Status = "success"
+	if len(fetchErrs) > 0 || latest.DataStatus == "stale" {
+		run.Status = "degraded"
+	}
+	run.Message = fmt.Sprintf("stored %d points from %d series and %d v2 analysis rows; latest %s status=%s action=%s primary=%s",
+		totalPoints, len(results), n, latest.AnalysisDate.Format("2006-01-02"), latest.DataStatus, latest.Action, latest.PrimaryRegime)
+	if fetchErr != nil {
+		run.Message += fmt.Sprintf("; fetch warnings: %v", fetchErr)
+	}
 
-	last := analyses[len(analyses)-1]
-	c.log.Info("job succeeded",
-		"latest_date", latest.Format("2006-01-02"),
-		"composite_score", last.CompositeScore,
-		"stance", last.Stance,
-		"action", last.Action,
-		"summary", last.Summary,
+	c.log.Info("job completed",
+		"status", run.Status,
+		"latest_date", latest.AnalysisDate.Format("2006-01-02"),
+		"data_status", latest.DataStatus,
+		"primary_regime", latest.PrimaryRegime,
+		"action", latest.Action,
+		"summary", latest.Summary,
+		"fetch_warnings", len(fetchErrs),
 	)
 	return nil
 }

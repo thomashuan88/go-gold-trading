@@ -9,7 +9,7 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
-	_ "time/tzdata" // embed zoneinfo so Asia/Kuala_Lumpur works in minimal images
+	_ "time/tzdata"
 
 	"github.com/robfig/cron/v3"
 
@@ -57,7 +57,7 @@ func run(once bool, logger *slog.Logger) error {
 	col := collector.New(st, logger)
 
 	runJob := func(parent context.Context) error {
-		jobCtx, cancel := context.WithTimeout(parent, 10*time.Minute)
+		jobCtx, cancel := context.WithTimeout(parent, 15*time.Minute)
 		defer cancel()
 		started := time.Now()
 		logger.Info("collection job started")

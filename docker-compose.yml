@@ -1,22 +1,45 @@
 services:
   goldbot:
     build: .
-    image: go-gold-trading:latest
+    image: go-gold-trading-v2:latest
     container_name: gold-trading-bot
     restart: unless-stopped
     environment:
-      # Uses the existing PostgreSQL server exposed on the host at port 5432.
+      # Existing PostgreSQL server exposed on the host at port 5432.
       DB_HOST: ${DB_HOST:-host.docker.internal}
       DB_PORT: ${DB_PORT:-5432}
       DB_USER: ${DB_USER:-postgres}
       DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
       DB_NAME: ${DB_NAME:-gold_trading}
       DB_SSLMODE: ${DB_SSLMODE:-disable}
-      # Every day at 08:30 Kuala Lumpur time (00:30 UTC), after the US close and
-      # the daily FRED release.
+      # Daily at 08:30 Asia/Kuala_Lumpur (00:30 UTC), after the US close.
       SCHEDULE: ${SCHEDULE:-30 8 * * *}
       TIMEZONE: ${TIMEZONE:-Asia/Kuala_Lumpur}
       RUN_ON_START: ${RUN_ON_START:-true}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  dashboard:
+    build: .
+    image: go-gold-trading-v2:latest
+    container_name: gold-trading-dashboard
+    restart: unless-stopped
+    entrypoint: ["/app/dashboard"]
+    environment:
+      DB_HOST: ${DB_HOST:-host.docker.internal}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      DB_NAME: ${DB_NAME:-gold_trading}
+      DB_SSLMODE: ${DB_SSLMODE:-disable}
+      WEB_PORT: ${WEB_PORT:-8011}
+    ports:
+      - "${WEB_PORT:-8011}:${WEB_PORT:-8011}"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     logging:

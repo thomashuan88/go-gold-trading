@@ -13,6 +13,9 @@ import (
 	"go-gold-trading/internal/model"
 )
 
+const yahooRange = "5y"
+const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
+
 type yahooResponse struct {
 	Chart struct {
 		Result []struct {
@@ -24,6 +27,8 @@ type yahooResponse struct {
 			Indicators struct {
 				Quote []struct {
 					Close []*float64 `json:"close"`
+					High  []*float64 `json:"high"`
+					Low   []*float64 `json:"low"`
 				} `json:"quote"`
 			} `json:"indicators"`
 		} `json:"result"`
@@ -36,10 +41,11 @@ type yahooResponse struct {
 
 var yahooHosts = []string{"query2.finance.yahoo.com", "query1.finance.yahoo.com"}
 
-func fetchYahoo(ctx context.Context, log *slog.Logger, spec model.SeriesSpec) ([]model.Point, error) {
+// fetchYahooFields fetches one symbol and returns the available quote fields.
+func fetchYahooFields(ctx context.Context, log *slog.Logger, spec model.SeriesSpec) (map[string][]model.Point, error) {
 	body, err := fetchBytes(ctx, log, spec.Code, func(attempt int) (*http.Request, error) {
 		host := yahooHosts[attempt%len(yahooHosts)]
-		u := fmt.Sprintf("https://%s/v8/finance/chart/%s?range=3y&interval=1d", host, url.PathEscape(spec.ProviderID))
+		u := fmt.Sprintf("https://%s/v8/finance/chart/%s?range=%s&interval=1d", host, url.PathEscape(spec.ProviderID), yahooRange)
 		req, err := http.NewRequest(http.MethodGet, u, nil)
 		if err != nil {
 			return nil, err
@@ -49,16 +55,16 @@ func fetchYahoo(ctx context.Context, log *slog.Logger, spec model.SeriesSpec) ([
 		req.Header.Set("Accept-Language", "en-US,en;q=0.9")
 		return req, nil
 	}, func(b []byte) error {
-		_, err := parseYahoo(b)
+		_, err := parseYahooFields(b)
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return parseYahoo(body)
+	return parseYahooFields(body)
 }
 
-func parseYahoo(body []byte) ([]model.Point, error) {
+func parseYahooFields(body []byte) (map[string][]model.Point, error) {
 	var resp yahooResponse
 	if err := json.Unmarshal(body, &resp); err != nil {
 		return nil, fmt.Errorf("parsing Yahoo JSON: %w: %s", err, snippet(body))
@@ -73,36 +79,57 @@ func parseYahoo(body []byte) ([]model.Point, error) {
 	if len(r.Indicators.Quote) == 0 {
 		return nil, fmt.Errorf("Yahoo returned no quote data for %s", r.Meta.Symbol)
 	}
-	closes := r.Indicators.Quote[0].Close
-	n := len(r.Timestamp)
-	if len(closes) < n {
-		n = len(closes)
-	}
-	// Futures trade nearly 24h, so Yahoo exposes the current UTC day as an
-	// in-progress bar. Only keep completed days.
+	q := r.Indicators.Quote[0]
 	cutoff := time.Now().UTC().Truncate(24 * time.Hour)
-	byDate := make(map[time.Time]float64, n)
-	for i := 0; i < n; i++ {
-		if closes[i] == nil || r.Timestamp[i] <= 0 {
-			continue
-		}
-		v := *closes[i]
-		if v <= 0 {
-			continue
-		}
-		d := time.Unix(r.Timestamp[i], 0).UTC().Truncate(24 * time.Hour)
-		if !d.Before(cutoff) {
-			continue
-		}
-		byDate[d] = v
+
+	fields := map[string][]*float64{}
+	if len(q.Close) > 0 {
+		fields["close"] = q.Close
 	}
-	points := make([]model.Point, 0, len(byDate))
-	for d, v := range byDate {
-		points = append(points, model.Point{Date: d, Value: v})
+	if len(q.High) > 0 {
+		fields["high"] = q.High
 	}
-	sort.Slice(points, func(i, j int) bool { return points[i].Date.Before(points[j].Date) })
-	if len(points) == 0 {
+	if len(q.Low) > 0 {
+		fields["low"] = q.Low
+	}
+	if len(fields) == 0 {
+		return nil, fmt.Errorf("Yahoo returned no close/high/low arrays for %s", r.Meta.Symbol)
+	}
+
+	out := make(map[string][]model.Point, len(fields))
+	for name, vals := range fields {
+		byDate := make(map[time.Time]float64)
+		n := len(r.Timestamp)
+		if len(vals) < n {
+			n = len(vals)
+		}
+		for i := 0; i < n; i++ {
+			if vals[i] == nil || r.Timestamp[i] <= 0 {
+				continue
+			}
+			v := *vals[i]
+			if v <= 0 {
+				continue
+			}
+			d := time.Unix(r.Timestamp[i], 0).UTC().Truncate(24 * time.Hour)
+			// Exclude the current UTC day: futures trade almost 24h and Yahoo
+			// exposes an in-progress daily bar for today.
+			if !d.Before(cutoff) {
+				continue
+			}
+			byDate[d] = v
+		}
+		points := make([]model.Point, 0, len(byDate))
+		for d, v := range byDate {
+			points = append(points, model.Point{Date: d, Value: v})
+		}
+		sort.Slice(points, func(i, j int) bool { return points[i].Date.Before(points[j].Date) })
+		if len(points) > 0 {
+			out[name] = points
+		}
+	}
+	if len(out["close"]) == 0 {
 		return nil, fmt.Errorf("Yahoo returned no usable closes for %s", r.Meta.Symbol)
 	}
-	return points, nil
+	return out, nil
 }

@@ -16,12 +16,12 @@ import (
 	"go-gold-trading/internal/model"
 )
 
-// FRED's graph endpoint works with a plain client user agent; browser-like
-// agents sometimes get an HTML challenge page, so vary the UA between retries.
+const historyYears = 5
+
 var fredUserAgents = []string{"Go-http-client/1.1", "curl/8.5.0", "go-gold-trading/1.0"}
 
 func fetchFRED(ctx context.Context, log *slog.Logger, spec model.SeriesSpec) ([]model.Point, error) {
-	cosd := time.Now().UTC().AddDate(-3, 0, 0).Format("2006-01-02")
+	cosd := time.Now().UTC().AddDate(-historyYears, 0, 0).Format("2006-01-02")
 	body, err := fetchBytes(ctx, log, spec.Code, func(attempt int) (*http.Request, error) {
 		q := url.Values{}
 		q.Set("id", spec.ProviderID)
@@ -56,16 +56,10 @@ func parseFRED(body []byte, seriesID string) ([]model.Point, error) {
 
 	r := csv.NewReader(strings.NewReader(trimmed))
 	r.FieldsPerRecord = -1
-	header, err := r.Read()
-	if err != nil {
+	if _, err := r.Read(); err != nil {
 		return nil, fmt.Errorf("FRED %s: reading header: %w", seriesID, err)
 	}
-	if len(header) < 2 {
-		return nil, fmt.Errorf("FRED %s: unexpected CSV header %q", seriesID, strings.Join(header, ","))
-	}
 
-	// Ignore any observation dated today (UTC): the daily job runs the next
-	// morning, and this keeps all series aligned on completed sessions.
 	cutoff := time.Now().UTC().Truncate(24 * time.Hour)
 	byDate := make(map[time.Time]float64)
 	for {
@@ -79,12 +73,11 @@ func parseFRED(body []byte, seriesID string) ([]model.Point, error) {
 		if len(rec) < 2 {
 			continue
 		}
-		rawDate := strings.TrimSpace(rec[0])
 		rawVal := strings.TrimSpace(rec[1])
 		if rawVal == "" || rawVal == "." {
 			continue
 		}
-		d, err := time.Parse("2006-01-02", rawDate)
+		d, err := time.Parse("2006-01-02", strings.TrimSpace(rec[0]))
 		if err != nil {
 			continue
 		}
@@ -92,10 +85,11 @@ func parseFRED(body []byte, seriesID string) ([]model.Point, error) {
 		if err != nil {
 			continue
 		}
-		if !d.UTC().Before(cutoff) {
+		d = d.UTC()
+		if !d.Before(cutoff) {
 			continue
 		}
-		byDate[d.UTC()] = v
+		byDate[d] = v
 	}
 	points := make([]model.Point, 0, len(byDate))
 	for d, v := range byDate {

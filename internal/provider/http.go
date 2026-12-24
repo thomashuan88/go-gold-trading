@@ -12,21 +12,18 @@ import (
 const (
 	maxAttempts = 4
 	httpTimeout = 30 * time.Second
-	userAgent   = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36"
 )
 
-// client is shared by all providers. Calls are sequential, so one client is plenty.
 var client = &http.Client{Timeout: httpTimeout}
 
-// fetchBytes performs a GET with retries and a per-attempt user agent.
-// fn receives the attempt number (0-based) so it can vary the URL/host/headers.
-// validate, when non-nil, rejects a 200 response whose payload is unusable
-// (for example an HTML anti-bot page), which also triggers a retry.
+// fetchBytes performs a GET with retries. fn receives the attempt number so it
+// can vary the URL/host/user-agent. validate rejects a 200 response whose
+// payload is unusable (for example an HTML anti-bot page).
 func fetchBytes(ctx context.Context, log *slog.Logger, name string, fn func(attempt int) (*http.Request, error), validate func([]byte) error) ([]byte, error) {
 	var lastErr error
 	for attempt := 0; attempt < maxAttempts; attempt++ {
 		if attempt > 0 {
-			backoff := time.Duration(1<<(attempt-1)) * time.Second // 1s, 2s, 4s
+			backoff := time.Duration(1<<(attempt-1)) * time.Second
 			log.Warn("retrying source request", "series", name, "attempt", attempt+1, "backoff", backoff.String(), "error", lastErr)
 			select {
 			case <-ctx.Done():
@@ -47,7 +44,7 @@ func fetchBytes(ctx context.Context, log *slog.Logger, name string, fn func(atte
 			lastErr = fmt.Errorf("request failed: %w", err)
 			continue
 		}
-		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
 		resp.Body.Close()
 		if readErr != nil {
 			lastErr = fmt.Errorf("reading response: %w", readErr)
@@ -72,8 +69,8 @@ func fetchBytes(ctx context.Context, log *slog.Logger, name string, fn func(atte
 }
 
 func snippet(b []byte) string {
-	if len(b) > 160 {
-		b = b[:160]
+	if len(b) > 200 {
+		b = b[:200]
 	}
 	return string(b)
 }

@@ -14,6 +14,7 @@ type Config struct {
 	Timezone   string
 	RunOnStart bool
 	Once       bool
+	WebPort    string
 }
 
 func Load(once bool) (Config, error) {
@@ -22,6 +23,7 @@ func Load(once bool) (Config, error) {
 		Timezone:   envOr("TIMEZONE", "Asia/Kuala_Lumpur"),
 		RunOnStart: envBool("RUN_ON_START", true),
 		Once:       once,
+		WebPort:    envOr("WEB_PORT", "8011"),
 	}
 
 	if raw := strings.TrimSpace(os.Getenv("DATABASE_URL")); raw != "" {

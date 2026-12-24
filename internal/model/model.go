@@ -2,20 +2,22 @@ package model
 
 import "time"
 
-// Point is a single daily observation of a market series.
+// Point is a single observation of a market series.
 type Point struct {
 	Date  time.Time
 	Value float64
 }
 
-// SeriesSpec describes a market series tracked by the collector.
+// SeriesSpec describes one raw series collected by the service.
 type SeriesSpec struct {
 	Code        string
 	DisplayName string
 	Unit        string
-	Layer       string // switch | driver | floor | price
-	Provider    string // yahoo | fred
-	ProviderID  string // Yahoo symbol or FRED series id
+	Layer       string // switch | driver | floor | price | valuation
+	Provider    string // yahoo | fred | cftc
+	ProviderID  string // Yahoo symbol, FRED series id, or CFTC market name
+	Field       string // close | high | low | net | oi
+	Priority    string // P0 | P1
 	Description string
 	URL         string
 }
@@ -32,47 +34,58 @@ type SeriesData struct {
 	Values []float64
 }
 
-// Analysis is the derived daily assessment written to daily_analysis.
+// ManualFlag is an operator-provided flag for a specific analysis date.
+type ManualFlag struct {
+	Value bool
+	Note  string
+}
+
+// Analysis is the derived v2 assessment written to daily_analysis.
 type Analysis struct {
-	AnalysisDate time.Time
-	GoldClose    float64
-	Gold1dPct    float64
-	Gold5dPct    float64
-	Gold20dPct   float64
-	GoldSma20    float64
-	GoldSma50    float64
-	GoldSma200   float64
-	GoldRsi14    float64
+	AnalysisDate  time.Time
+	DataStatus    string
+	PrimaryRegime string
+	Action        string
+	S1Eligible    bool
+	S1Score       int
+	S2Branch      string
+	S3Phase       string
+	RegimeFlags   []string
+	Signals       map[string]any
+	Strategies    map[string]any
+	Vetoes        []string
+	Metrics       map[string]any
+	ManualFlags   map[string]any
+	Plan          map[string]any
+	Summary       string
+}
 
-	DxyClose  float64
-	Dxy20dPct float64
+// AnalysisRecord is a read model for the web dashboard.
+type AnalysisRecord struct {
+	AnalysisDate  time.Time
+	DataStatus    string
+	PrimaryRegime string
+	Action        string
+	S1Eligible    bool
+	S1Score       int
+	S2Branch      string
+	S3Phase       string
+	RegimeFlags   []string
+	Signals       map[string]any
+	Strategies    map[string]any
+	Vetoes        []string
+	Metrics       map[string]any
+	ManualFlags   map[string]any
+	Plan          map[string]any
+	Summary       string
+}
 
-	OilClose         float64
-	Oil20dPct        float64
-	OilOff20dHighPct float64
-
-	Us10y              float64
-	Us10y20dChangeBps  float64
-	Us2y               float64
-	Us2y20dChangeBps   float64
-	RealYield10y       float64
-	RealYield20dChgBps float64
-	Breakeven10y       float64
-	Breakeven20dChgBps float64
-	FedFunds           float64
-	FedFunds60dChange  float64
-	Curve10y2y         float64
-	Curve20dChangeBps  float64
-
-	GldClose  float64
-	Gld20dPct float64
-
-	SwitchScore    int
-	DriverScore    int
-	FloorScore     int
-	CompositeScore int
-	Stance         string
-	Action         string
-	Signals        map[string]any
-	Summary        string
+// DBStats is a small overview of the database for the dashboard footer.
+type DBStats struct {
+	Points             int64
+	Analyses           int64
+	Series             int64
+	LatestMarketDate   string
+	LatestAnalysisDate string
+	LastIngest         string
 }
