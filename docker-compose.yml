@@ -1,0 +1,26 @@
+services:
+  goldbot:
+    build: .
+    image: go-gold-trading:latest
+    container_name: gold-trading-bot
+    restart: unless-stopped
+    environment:
+      # Uses the existing PostgreSQL server exposed on the host at port 5432.
+      DB_HOST: ${DB_HOST:-host.docker.internal}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      DB_NAME: ${DB_NAME:-gold_trading}
+      DB_SSLMODE: ${DB_SSLMODE:-disable}
+      # Every day at 08:30 Kuala Lumpur time (00:30 UTC), after the US close and
+      # the daily FRED release.
+      SCHEDULE: ${SCHEDULE:-30 8 * * *}
+      TIMEZONE: ${TIMEZONE:-Asia/Kuala_Lumpur}
+      RUN_ON_START: ${RUN_ON_START:-true}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

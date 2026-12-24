@@ -1,0 +1,7 @@
+.git
+.env
+bin
+.cache
+*.log
+README.md
+skills.md
