@@ -1,0 +1,11 @@
+Gold Trading has been deployed.
+
+Dashboard:
+{{- if eq .Values.dashboard.service.type "NodePort" }}
+  minikube service {{ include "gold-trading.fullname" . }}-dashboard -n {{ .Release.Namespace }} --url
+{{- else }}
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "gold-trading.fullname" . }}-dashboard {{ .Values.dashboard.service.port }}:{{ .Values.dashboard.service.port }}
+{{- end }}
+
+Check pods:
+  kubectl get pods -n {{ .Release.Namespace }} -l app.kubernetes.io/instance={{ .Release.Name }}

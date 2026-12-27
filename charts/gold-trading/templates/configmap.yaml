@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "gold-trading.fullname" . }}-config
+  labels:
+    {{- include "gold-trading.labels" . | nindent 4 }}
+data:
+  DB_HOST: {{ .Values.database.host | quote }}
+  DB_PORT: {{ .Values.database.port | quote }}
+  DB_USER: {{ .Values.database.user | quote }}
+  DB_NAME: {{ .Values.database.name | quote }}
+  DB_SSLMODE: {{ .Values.database.sslmode | quote }}
+  SCHEDULE: {{ .Values.goldbot.schedule | quote }}
+  TIMEZONE: {{ .Values.goldbot.timezone | quote }}
+  RUN_ON_START: {{ .Values.goldbot.runOnStart | quote }}
+  WEB_PORT: {{ .Values.dashboard.webPort | quote }}

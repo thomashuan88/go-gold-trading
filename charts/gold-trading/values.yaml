@@ -1,0 +1,31 @@
+image:
+  repository: go-gold-trading-v2
+  tag: latest
+  pullPolicy: IfNotPresent
+
+# Existing PostgreSQL server reachable from the cluster.
+# host.minikube.internal resolves to the host from inside minikube pods.
+database:
+  host: host.minikube.internal
+  port: "5432"
+  user: postgres
+  name: gold_trading
+  sslmode: disable
+  # Provide password here or point existingSecret at a Secret containing DB_PASSWORD.
+  password: ""
+  existingSecret: ""
+
+goldbot:
+  schedule: "30 8 * * *"
+  timezone: Asia/Kuala_Lumpur
+  runOnStart: "true"
+  resources: {}
+
+dashboard:
+  webPort: "8011"
+  service:
+    type: NodePort
+    port: 8011
+    # Leave empty to let Kubernetes allocate a node port.
+    nodePort: 30811
+  resources: {}

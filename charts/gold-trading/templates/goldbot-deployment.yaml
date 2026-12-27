@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "gold-trading.fullname" . }}-goldbot
+  labels:
+    {{- include "gold-trading.labels" . | nindent 4 }}
+    app.kubernetes.io/component: goldbot
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "gold-trading.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: goldbot
+  template:
+    metadata:
+      labels:
+        {{- include "gold-trading.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: goldbot
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+      containers:
+        - name: goldbot
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "gold-trading.fullname" . }}-config
+            - secretRef:
+                name: {{ include "gold-trading.dbSecretName" . }}
+          {{- with .Values.goldbot.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
