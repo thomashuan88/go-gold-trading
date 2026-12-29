@@ -16,7 +16,7 @@ database:
   existingSecret: ""
 
 goldbot:
-  schedule: "30 8 * * *"
+  schedule: "0 13 * * *"
   timezone: Asia/Kuala_Lumpur
   runOnStart: "true"
   resources: {}

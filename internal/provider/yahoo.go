@@ -82,22 +82,10 @@ func parseYahooFields(body []byte) (map[string][]model.Point, error) {
 	q := r.Indicators.Quote[0]
 	cutoff := time.Now().UTC().Truncate(24 * time.Hour)
 
-	fields := map[string][]*float64{}
-	if len(q.Close) > 0 {
-		fields["close"] = q.Close
-	}
-	if len(q.High) > 0 {
-		fields["high"] = q.High
-	}
-	if len(q.Low) > 0 {
-		fields["low"] = q.Low
-	}
-	if len(fields) == 0 {
-		return nil, fmt.Errorf("Yahoo returned no close/high/low arrays for %s", r.Meta.Symbol)
-	}
-
-	out := make(map[string][]model.Point, len(fields))
-	for name, vals := range fields {
+	// Yahoo can expose an in-progress daily bar with high/low populated but
+	// close null. Build dates from valid closes first, then keep auxiliary
+	// OHLC fields only for those completed dates.
+	collect := func(vals []*float64) map[time.Time]float64 {
 		byDate := make(map[time.Time]float64)
 		n := len(r.Timestamp)
 		if len(vals) < n {
@@ -119,17 +107,37 @@ func parseYahooFields(body []byte) (map[string][]model.Point, error) {
 			}
 			byDate[d] = v
 		}
+		return byDate
+	}
+	toPoints := func(byDate map[time.Time]float64) []model.Point {
 		points := make([]model.Point, 0, len(byDate))
 		for d, v := range byDate {
 			points = append(points, model.Point{Date: d, Value: v})
 		}
 		sort.Slice(points, func(i, j int) bool { return points[i].Date.Before(points[j].Date) })
-		if len(points) > 0 {
-			out[name] = points
-		}
+		return points
 	}
-	if len(out["close"]) == 0 {
+
+	closes := collect(q.Close)
+	if len(closes) == 0 {
 		return nil, fmt.Errorf("Yahoo returned no usable closes for %s", r.Meta.Symbol)
+	}
+
+	out := make(map[string][]model.Point, 3)
+	out["close"] = toPoints(closes)
+	for name, vals := range map[string][]*float64{"high": q.High, "low": q.Low} {
+		if len(vals) == 0 {
+			continue
+		}
+		byDate := collect(vals)
+		for d := range byDate {
+			if _, ok := closes[d]; !ok {
+				delete(byDate, d)
+			}
+		}
+		if len(byDate) > 0 {
+			out[name] = toPoints(byDate)
+		}
 	}
 	return out, nil
 }
