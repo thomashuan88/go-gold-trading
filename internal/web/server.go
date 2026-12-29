@@ -15,7 +15,7 @@ import (
 	"go-gold-trading/internal/store"
 )
 
-//go:embed templates/dashboard.html static/style.css
+//go:embed templates/dashboard.html static/style.css static/app.js
 var assets embed.FS
 
 type Dashboard struct {

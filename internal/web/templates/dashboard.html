@@ -1,24 +1,53 @@
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="依 skills-v2.md 規則產生的每日黃金市場分析儀表板">
   <title>{{ .Title }}</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('gold-dashboard-theme');
+        if (t !== 'dark' && t !== 'light') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
+<a class="skip-link" href="#main">跳至主要內容</a>
 <div class="page">
   <header class="topbar">
     <div class="brand">
+      <span class="brand-eyebrow">GOLD TRADING · DAILY V2</span>
       <h1>{{ .Title }}</h1>
-      <p>依 skills-v2.md 規則產生的每日黃金市場分析</p>
+      <p>依 <code>skills-v2.md</code> 規則產生的每日黃金市場分析</p>
     </div>
     <div class="topbar-meta">
-      <span>產生時間：{{ .GeneratedAt }}（Asia/Kuala_Lumpur）</span>
-      <a class="btn" href="/">重新整理</a>
+      <span class="generated">產生時間：<strong>{{ .GeneratedAt }}</strong>（Asia/Kuala_Lumpur）</span>
+      <div class="topbar-actions">
+        <a class="btn" href="/?days={{ .Days }}">重新整理</a>
+        <button class="btn theme-toggle" id="theme-toggle" type="button" aria-label="切換深色／淺色主題" title="切換深色／淺色主題">
+          <svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+          <span class="theme-dark-label">深色模式</span>
+          <span class="theme-light-label">淺色模式</span>
+        </button>
+      </div>
     </div>
   </header>
 
+  <main id="main">
   {{ if .NoData }}
   <section class="card empty-state">
     <h2>尚未有分析資料</h2>
@@ -26,27 +55,45 @@
   </section>
   {{ else }}
   {{ with .Latest }}
-  <section class="hero card">
+  <section class="hero card" aria-labelledby="hero-date">
     <div class="hero-main">
-      <div class="eyebrow">最新分析 · {{ .Date }}</div>
-      <div class="hero-badges">
-        <span class="badge {{ .RegimeClass }}" title="{{ .RegimeCode }}">{{ .RegimeLabel }}</span>
-        <span class="badge {{ .ActionClass }}" title="{{ .ActionCode }}">{{ .ActionLabel }}</span>
-        <span class="badge {{ .DataStatusClass }}">{{ .DataStatusLabel }}</span>
+      <div class="hero-heading">
+        <span class="eyebrow">最新分析</span>
+        <h2 class="hero-date" id="hero-date">{{ .Date }}</h2>
+      </div>
+      <div class="hero-tags">
+        <div class="hero-tag">
+          <span class="tag-label">主要狀態</span>
+          <span class="badge badge-lg {{ .RegimeClass }}" title="{{ .RegimeCode }}">{{ .RegimeLabel }}</span>
+        </div>
+        <div class="hero-tag">
+          <span class="tag-label">動作</span>
+          <span class="badge badge-lg {{ .ActionClass }}" title="{{ .ActionCode }}">{{ .ActionLabel }}</span>
+        </div>
+        <div class="hero-tag">
+          <span class="tag-label">資料狀態</span>
+          <span class="badge badge-lg {{ .DataStatusClass }}">{{ .DataStatusLabel }}</span>
+        </div>
       </div>
     </div>
     <div class="hero-side">
-      <span class="eyebrow">圖表期間</span>
-      <nav class="range-nav">
+      <span class="eyebrow" id="range-label">圖表期間</span>
+      <nav class="range-nav" aria-labelledby="range-label">
         {{ range $.DayOptions }}
-        <a href="/?days={{ .Days }}" class="{{ if .Active }}active{{ end }}">{{ .Label }}</a>
+        <a href="/?days={{ .Days }}" class="{{ if .Active }}active{{ end }}"{{ if .Active }} aria-current="page"{{ end }}>{{ .Label }}</a>
         {{ end }}
       </nav>
     </div>
   </section>
+  {{ if .Stale }}
+  <div class="alert alert-warn" role="status">
+    <strong>資料過期</strong>
+    <span>必要資料缺失或太舊，v2 規則會轉為觀望，不開新倉。最新分析日：{{ .Date }}。</span>
+  </div>
+  {{ end }}
   {{ end }}
 
-  <section class="kpi-grid">
+  <section class="kpi-grid" aria-label="核心市場指標">
     {{ range .Latest.Cards }}
     <article class="card kpi">
       <div class="kpi-label">{{ .Label }}</div>
@@ -56,29 +103,36 @@
     {{ end }}
   </section>
 
-  <section class="section">
+  <section class="section" aria-labelledby="charts-title">
     <div class="section-head">
-      <h2>市場走勢</h2>
-      <p>近 {{ .Days }} 天；圖表資料來自 daily_analysis 的 metrics。</p>
+      <h2 id="charts-title">市場走勢</h2>
+      <p>近 {{ .Days }} 天；圖表資料來自 <code>daily_analysis</code> 的 metrics。</p>
     </div>
     <div class="charts-grid">
-      {{ range .Charts }}
+      {{ range $i, $c := .Charts }}
       <article class="card chart-card">
         <div class="card-head">
           <div>
-            <h2>{{ .Title }}</h2>
-            <p class="hint">{{ .YLabel }}</p>
+            <h3>{{ $c.Title }}</h3>
+            <p class="hint">{{ $c.YLabel }}</p>
           </div>
         </div>
-        <div class="chart-body">{{ .SVG }}</div>
+        <div class="chart-body">
+          <div class="chart-legend" aria-hidden="true">
+            {{ range $c.Series }}
+            <span class="legend-item"><i class="legend-swatch" style="background:{{ .Color }}"></i>{{ .Name }}</span>
+            {{ end }}
+          </div>
+          <div class="chart-svg-wrap">{{ $c.SVG }}</div>
+        </div>
       </article>
       {{ end }}
     </div>
   </section>
 
-  <section class="section">
+  <section class="section" aria-labelledby="strategies-title">
     <div class="section-head">
-      <h2>策略狀態</h2>
+      <h2 id="strategies-title">策略狀態</h2>
       <p>策略一、策略二、策略三的 v2 條件與目前狀態。</p>
     </div>
     <div class="strategy-grid">
@@ -104,10 +158,10 @@
   </section>
 
   <div class="two-col">
-    <section class="card">
+    <section class="card" aria-labelledby="signals-title">
       <div class="card-head">
         <div>
-          <h2>目前啟用訊號</h2>
+          <h2 id="signals-title">目前啟用訊號 <span class="count-badge">{{ len .ActiveFlags }}</span></h2>
           <p class="hint">最新分析中啟用的 v2 訊號</p>
         </div>
       </div>
@@ -122,7 +176,7 @@
       {{ end }}
 
       <div class="subhead">
-        <h3>否決條件</h3>
+        <h3>否決條件 <span class="count-badge {{ if .Vetoes }}bad{{ end }}">{{ len .Vetoes }}</span></h3>
         <span class="hint">會影響新倉或要求減碼</span>
       </div>
       {{ if .Vetoes }}
@@ -136,7 +190,7 @@
       {{ end }}
 
       <details>
-        <summary>顯示全部旗標</summary>
+        <summary>顯示全部旗標（{{ len .AllFlags }}）</summary>
         <div class="flag-grid">
           {{ range .AllFlags }}
           <span class="flag {{ if .On }}on{{ else }}off{{ end }}" title="{{ .Code }}">{{ .Label }}</span>
@@ -145,10 +199,10 @@
       </details>
     </section>
 
-    <section class="card">
+    <section class="card" aria-labelledby="plan-title">
       <div class="card-head">
         <div>
-          <h2>交易計畫</h2>
+          <h2 id="plan-title">交易計畫</h2>
           <p class="hint">僅在出現做多訊號時產生</p>
         </div>
       </div>
@@ -168,25 +222,27 @@
     </section>
   </div>
 
-  <section class="card table-card">
+  <section class="card table-card" aria-labelledby="recent-title">
     <div class="card-head">
       <div>
-        <h2>最近分析</h2>
+        <h2 id="recent-title">最近分析</h2>
         <p class="hint">最近 20 個交易日</p>
       </div>
+      <p class="table-scroll-hint">左右滑動查看完整欄位</p>
     </div>
     <div class="table-wrap">
       <table>
+        <caption class="sr-only">最近 20 個交易日的黃金市場分析</caption>
         <thead>
           <tr>
-            <th>日期</th>
-            <th>主要狀態</th>
-            <th>動作</th>
-            <th>S1 分數</th>
-            <th>策略二分支</th>
-            <th>策略三階段</th>
-            <th class="num">黃金</th>
-            <th class="num">RSI</th>
+            <th scope="col">日期</th>
+            <th scope="col">主要狀態</th>
+            <th scope="col">動作</th>
+            <th scope="col">S1 分數</th>
+            <th scope="col">策略二分支</th>
+            <th scope="col">策略三階段</th>
+            <th scope="col" class="num">黃金</th>
+            <th scope="col" class="num">RSI</th>
           </tr>
         </thead>
         <tbody>
@@ -207,10 +263,11 @@
     </div>
   </section>
   {{ end }}
+  </main>
 
   <footer class="footer">
     {{ if .Stats }}
-    <div class="stats-grid">
+    <div class="stats-grid" aria-label="資料庫狀態">
       <div class="stat"><span class="stat-label">原始資料點</span><strong class="stat-value">{{ .Stats.Points }}</strong></div>
       <div class="stat"><span class="stat-label">分析筆數</span><strong class="stat-value">{{ .Stats.Analyses }}</strong></div>
       <div class="stat"><span class="stat-label">序列數</span><strong class="stat-value">{{ .Stats.Series }}</strong></div>
@@ -222,5 +279,6 @@
     <p class="footer-note">資料來自 PostgreSQL 資料庫 <code>gold_trading</code>；每個交易日的分析由排程自動更新。本頁僅供研究，不構成投資建議。</p>
   </footer>
 </div>
+<script src="/static/app.js" defer></script>
 </body>
 </html>

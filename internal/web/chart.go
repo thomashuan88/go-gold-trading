@@ -51,7 +51,9 @@ func (c *Chart) sortedSeries() []ChartSeries {
 func renderSVG(c *Chart) string {
 	series := c.sortedSeries()
 	var all []ChartPoint
+	var names []string
 	for _, s := range series {
+		names = append(names, s.Name)
 		for _, p := range s.Points {
 			if p.Valid {
 				all = append(all, p)
@@ -63,12 +65,12 @@ func renderSVG(c *Chart) string {
 	}
 
 	const (
-		width  = 860.0
-		height = 330.0
-		left   = 68.0
-		right  = 22.0
-		top    = 54.0
-		bottom = 48.0
+		width  = 760.0
+		height = 310.0
+		left   = 54.0
+		right  = 24.0
+		top    = 16.0
+		bottom = 38.0
 		plotW  = width - left - right
 		plotH  = height - top - bottom
 	)
@@ -135,18 +137,10 @@ func renderSVG(c *Chart) string {
 	}
 
 	var b strings.Builder
-	b.WriteString(fmt.Sprintf(`<svg class="chart-svg" viewBox="0 0 %.0f %.0f" role="img" aria-label="%s" preserveAspectRatio="xMidYMid meet">`,
+	b.WriteString(fmt.Sprintf(`<svg class="chart-svg" viewBox="0 0 %.0f %.0f" role="img" aria-label="%s" preserveAspectRatio="xMidYMid meet" focusable="false">`,
 		width, height, html.EscapeString(c.Title)))
-	b.WriteString(`<title>` + html.EscapeString(c.Title) + `</title>`)
-	b.WriteString(`<rect x="0" y="0" width="100%" height="100%" fill="#ffffff"/>`)
-
-	// Legend.
-	lx := left
-	for _, s := range series {
-		b.WriteString(fmt.Sprintf(`<line x1="%.1f" y1="20" x2="%.1f" y2="20" stroke="%s" stroke-width="3" stroke-linecap="round"/>`, lx, lx+18, s.Color))
-		b.WriteString(fmt.Sprintf(`<text x="%.1f" y="24" font-size="12" fill="#475569">%s</text>`, lx+24, html.EscapeString(s.Name)))
-		lx += 190
-	}
+	b.WriteString(`<desc>` + html.EscapeString(c.Title+"："+strings.Join(names, "、")) + `</desc>`)
+	b.WriteString(`<rect class="chart-bg" x="0" y="0" width="100%" height="100%"/>`)
 
 	// Y grid and labels.
 	if fixed {
@@ -154,8 +148,8 @@ func renderSVG(c *Chart) string {
 		for i := 0; i <= 4; i++ {
 			v := yMin + step*float64(i)
 			y := yOf(v)
-			b.WriteString(fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#e2e8f0" stroke-width="1"/>`, left, y, left+plotW, y))
-			b.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="end" font-size="11" fill="#64748b">%s</text>`, left-8, y+4, formatNumber(v, c.YDecimals)))
+			b.WriteString(fmt.Sprintf(`<line class="chart-grid" x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f"/>`, left, y, left+plotW, y))
+			b.WriteString(fmt.Sprintf(`<text class="chart-tick" x="%.1f" y="%.1f" text-anchor="end">%s</text>`, left-9, y+5, formatNumber(v, c.YDecimals)))
 		}
 	} else {
 		step := niceStep(yMax-yMin, 4)
@@ -165,9 +159,15 @@ func renderSVG(c *Chart) string {
 				break
 			}
 			y := yOf(v)
-			b.WriteString(fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#e2e8f0" stroke-width="1"/>`, left, y, left+plotW, y))
-			b.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="end" font-size="11" fill="#64748b">%s</text>`, left-8, y+4, formatNumber(v, c.YDecimals)))
+			b.WriteString(fmt.Sprintf(`<line class="chart-grid" x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f"/>`, left, y, left+plotW, y))
+			b.WriteString(fmt.Sprintf(`<text class="chart-tick" x="%.1f" y="%.1f" text-anchor="end">%s</text>`, left-9, y+5, formatNumber(v, c.YDecimals)))
 		}
+	}
+
+	// Zero baseline when the value range crosses zero.
+	if yMin < 0 && yMax > 0 {
+		y := yOf(0)
+		b.WriteString(fmt.Sprintf(`<line class="chart-zero" x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f"/>`, left, y, left+plotW, y))
 	}
 
 	// X grid and labels.
@@ -175,17 +175,17 @@ func renderSVG(c *Chart) string {
 	for i := 0; i < xTicks; i++ {
 		ts := xStart.Add(time.Duration(float64(xEnd.Sub(xStart)) * float64(i) / float64(xTicks-1)))
 		x := xOf(ts)
-		b.WriteString(fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#f1f5f9" stroke-width="1"/>`, x, top, x, top+plotH))
+		b.WriteString(fmt.Sprintf(`<line class="chart-grid-x" x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f"/>`, x, top, x, top+plotH))
 		label := ts.UTC().Format("01-02")
 		if xEnd.Sub(xStart) > 180*24*time.Hour {
 			label = ts.UTC().Format("2006-01")
 		}
-		b.WriteString(fmt.Sprintf(`<text x="%.1f" y="%.1f" text-anchor="middle" font-size="11" fill="#64748b">%s</text>`, x, top+plotH+20, label))
+		b.WriteString(fmt.Sprintf(`<text class="chart-tick" x="%.1f" y="%.1f" text-anchor="middle">%s</text>`, x, top+plotH+22, label))
 	}
-	b.WriteString(fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#cbd5e1" stroke-width="1"/>`, left, top+plotH, left+plotW, top+plotH))
-	b.WriteString(fmt.Sprintf(`<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#cbd5e1" stroke-width="1"/>`, left, top, left, top+plotH))
+	b.WriteString(fmt.Sprintf(`<line class="chart-axis" x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f"/>`, left, top+plotH, left+plotW, top+plotH))
+	b.WriteString(fmt.Sprintf(`<line class="chart-axis" x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f"/>`, left, top, left, top+plotH))
 
-	// Series lines and tooltip points.
+	// Series lines and hover targets.
 	for _, s := range series {
 		var (
 			segment strings.Builder
@@ -194,7 +194,7 @@ func renderSVG(c *Chart) string {
 		)
 		flush := func() {
 			if segment.Len() > 0 {
-				b.WriteString(fmt.Sprintf(`<polyline points="%s" fill="none" stroke="%s" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`, segment.String(), s.Color))
+				b.WriteString(fmt.Sprintf(`<polyline class="chart-line" points="%s" style="stroke:%s"/>`, segment.String(), s.Color))
 				segment.Reset()
 			}
 			open = false
@@ -213,15 +213,19 @@ func renderSVG(c *Chart) string {
 				segment.WriteString(fmt.Sprintf(" %.1f,%.1f", x, y))
 			}
 			count++
-			b.WriteString(fmt.Sprintf(`<circle cx="%.1f" cy="%.1f" r="3" fill="transparent" pointer-events="all"><title>%s · %s: %s%s</title></circle>`,
-				x, y, p.Date.UTC().Format("2006-01-02"), html.EscapeString(s.Name), formatNumber(p.Value, c.YDecimals), html.EscapeString(c.ValueSuffix)))
+			date := p.Date.UTC().Format("2006-01-02")
+			value := formatNumber(p.Value, c.YDecimals) + c.ValueSuffix
+			b.WriteString(fmt.Sprintf(`<circle class="chart-point" cx="%.1f" cy="%.1f" r="4.5" style="--point-color:%s" data-date="%s" data-series="%s" data-value="%s"><title>%s · %s: %s</title></circle>`,
+				x, y, s.Color,
+				html.EscapeString(date), html.EscapeString(s.Name), html.EscapeString(value),
+				html.EscapeString(date), html.EscapeString(s.Name), html.EscapeString(value)))
 		}
 		flush()
 		if count > 0 {
 			// Marker on the last valid point.
 			for i := len(s.Points) - 1; i >= 0; i-- {
 				if s.Points[i].Valid {
-					b.WriteString(fmt.Sprintf(`<circle cx="%.1f" cy="%.1f" r="3.4" fill="%s"/>`, xOf(s.Points[i].Date), yOf(s.Points[i].Value), s.Color))
+					b.WriteString(fmt.Sprintf(`<circle class="chart-last" cx="%.1f" cy="%.1f" r="4.5" style="fill:%s"/>`, xOf(s.Points[i].Date), yOf(s.Points[i].Value), s.Color))
 					break
 				}
 			}

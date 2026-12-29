@@ -36,6 +36,7 @@ type LatestView struct {
 	ActionClass     string
 	DataStatusLabel string
 	DataStatusClass string
+	Stale           bool
 	Cards           []MetricCard
 }
 
@@ -307,6 +308,7 @@ func buildLatestView(rec *model.AnalysisRecord) *LatestView {
 		ActionClass:     actionClass(rec.Action),
 		DataStatusLabel: dataStatusLabel(rec.DataStatus),
 		DataStatusClass: dataStatusClass(rec.DataStatus),
+		Stale:           rec.DataStatus != "ok",
 		Cards:           cards,
 	}
 }
@@ -469,9 +471,9 @@ func buildCharts(analyses []model.AnalysisRecord) []Chart {
 		YDecimals:   0,
 		ValueSuffix: " 美元/盎司",
 		Series: []ChartSeries{
-			seriesFor(analyses, "黃金收盤", "#c69214", "gold_close"),
-			seriesFor(analyses, "20 日均線", "#2563eb", "gold_sma20"),
-			seriesFor(analyses, "50 日均線", "#16a34a", "gold_sma50"),
+			seriesFor(analyses, "黃金收盤", "var(--series-gold)", "gold_close"),
+			seriesFor(analyses, "20 日均線", "var(--series-blue)", "gold_sma20"),
+			seriesFor(analyses, "50 日均線", "var(--series-green)", "gold_sma50"),
 		},
 	}
 	chart1.Render()
@@ -482,9 +484,9 @@ func buildCharts(analyses []model.AnalysisRecord) []Chart {
 		YDecimals:   2,
 		ValueSuffix: "%",
 		Series: []ChartSeries{
-			seriesFor(analyses, "10Y 實質利率", "#7c3aed", "dfii10"),
-			seriesFor(analyses, "2Y 殖利率", "#2563eb", "dgs2"),
-			seriesFor(analyses, "10Y 殖利率", "#0f766e", "dgs10"),
+			seriesFor(analyses, "10Y 實質利率", "var(--series-purple)", "dfii10"),
+			seriesFor(analyses, "2Y 殖利率", "var(--series-blue)", "dgs2"),
+			seriesFor(analyses, "10Y 殖利率", "var(--series-teal)", "dgs10"),
 		},
 	}
 	chart2.Render()
@@ -497,8 +499,8 @@ func buildCharts(analyses []model.AnalysisRecord) []Chart {
 		YMin:      &zero,
 		YMax:      &eight,
 		Series: []ChartSeries{
-			seriesFor(analyses, "S1 分數", "#c69214", "s1_score"),
-			seriesFor(analyses, "S3 分數", "#dc2626", "s3_score"),
+			seriesFor(analyses, "S1 分數", "var(--series-gold)", "s1_score"),
+			seriesFor(analyses, "S3 分數", "var(--series-red)", "s3_score"),
 		},
 	}
 	chart3.Render()
@@ -509,8 +511,8 @@ func buildCharts(analyses []model.AnalysisRecord) []Chart {
 		YDecimals:   1,
 		ValueSuffix: "%",
 		Series: []ChartSeries{
-			seriesFor(analyses, "美元 20 日變動", "#2563eb", "usd_20d_pct"),
-			seriesFor(analyses, "WTI 20 日變動", "#ea580c", "wti_20d_pct"),
+			seriesFor(analyses, "美元 20 日變動", "var(--series-blue)", "usd_20d_pct"),
+			seriesFor(analyses, "WTI 20 日變動", "var(--series-orange)", "wti_20d_pct"),
 		},
 	}
 	chart4.Render()
